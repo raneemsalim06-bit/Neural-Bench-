@@ -1,0 +1,1927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neural Bench — build, train and take apart a small network</title>
+<style>@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;450;600&display=swap');
+
+:root{
+  --paper:#e3e8ed;
+  --card:#f4f7f9;
+  --card-2:#eaeff3;
+  --ink:#111d31;
+  --ink-2:#5b6a80;
+  --ink-3:#8d99ab;
+  --rule:#c2cbd6;
+  --rule-soft:#d5dce4;
+
+  --c0:#1f4fa8;
+  --c1:#d62f72;
+  --c2:#0e8a6a;
+  --c3:#b8790a;
+  --c4:#6b3fa0;
+  --c5:#a83c26;
+
+  --neg:#1f4fa8;
+  --pos:#d62f72;
+  --amber:#b8790a;
+
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+
+  --r:3px;
+  --gap:14px;
+}
+
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background-color:var(--paper);
+  background-image:
+    linear-gradient(to right, rgba(17,29,49,.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17,29,49,.045) 1px, transparent 1px);
+  background-size:22px 22px;
+  color:var(--ink);
+  font-family:var(--sans);
+  font-size:13px;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select{font-family:inherit;font-size:inherit;color:inherit;}
+:focus-visible{outline:2px solid var(--c1);outline-offset:2px;}
+
+/* ---------- shell ---------- */
+.wrap{max-width:1560px;margin:0 auto;padding:18px 18px 40px;}
+
+/* ---------- header ---------- */
+header{
+  border:1px solid var(--rule);
+  background:var(--card);
+  padding:14px 16px;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:18px;
+  margin-bottom:var(--gap);
+}
+.brand{flex:1 1 260px;min-width:230px;}
+.brand h1{
+  font-family:var(--mono);
+  font-weight:700;
+  font-size:22px;
+  letter-spacing:-.02em;
+  margin:0;
+  line-height:1.05;
+}
+.brand h1 .dot{color:var(--c1);}
+.brand p{margin:3px 0 0;color:var(--ink-2);font-size:11.5px;max-width:44ch;}
+
+.readouts{display:flex;gap:1px;background:var(--rule);border:1px solid var(--rule);}
+.ro{background:var(--card);padding:6px 12px;min-width:78px;}
+.ro span{display:block;font-family:var(--mono);font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3);}
+.ro b{display:block;font-family:var(--mono);font-size:16px;font-weight:600;letter-spacing:-.02em;line-height:1.3;font-variant-numeric:tabular-nums;}
+
+.transport{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.speedwrap{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3);}
+.speedwrap input{width:78px;}
+
+/* buttons */
+button{
+  border:1px solid var(--ink);
+  background:var(--card);
+  color:var(--ink);
+  font-family:var(--mono);
+  font-size:11px;
+  font-weight:600;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  padding:7px 13px;
+  border-radius:var(--r);
+  cursor:pointer;
+  transition:background .12s,color .12s;
+}
+button:hover{background:var(--ink);color:var(--card);}
+button.primary{background:var(--ink);color:var(--card);min-width:104px;}
+button.primary:hover{background:var(--c1);border-color:var(--c1);}
+button.primary.live{background:var(--c1);border-color:var(--c1);}
+button.ghost{border-color:var(--rule);color:var(--ink-2);font-weight:500;}
+button.ghost:hover{border-color:var(--ink);background:var(--ink);color:var(--card);}
+button.mini{padding:2px 7px;font-size:10px;letter-spacing:.04em;border-color:var(--rule-soft);}
+button:disabled{opacity:.35;cursor:not-allowed;}
+button:disabled:hover{background:var(--card);color:var(--ink);}
+
+/* ---------- grid ---------- */
+.grid{display:grid;grid-template-columns:288px minmax(0,1fr) 296px;gap:var(--gap);align-items:start;}
+@media(max-width:1240px){.grid{grid-template-columns:270px minmax(0,1fr);}.col-right{grid-column:1/-1;}}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr);}.col-right{grid-column:auto;}}
+.col{display:flex;flex-direction:column;gap:var(--gap);min-width:0;}
+
+/* ---------- panels ---------- */
+.panel{border:1px solid var(--rule);background:var(--card);}
+.panel > h2{
+  margin:0;
+  font-family:var(--mono);
+  font-size:9.5px;
+  font-weight:600;
+  letter-spacing:.17em;
+  text-transform:uppercase;
+  color:var(--ink-2);
+  padding:8px 12px;
+  border-bottom:1px solid var(--rule);
+  background:var(--card-2);
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+}
+.panel > h2 em{font-style:normal;color:var(--ink-3);letter-spacing:.06em;text-transform:none;font-size:10px;}
+.body{padding:12px;display:flex;flex-direction:column;gap:11px;}
+.body.tight{padding:10px;}
+
+/* ---------- controls ---------- */
+.field{display:flex;flex-direction:column;gap:5px;}
+.field > label{
+  font-family:var(--mono);font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3);
+  display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+}
+.field > label b{font-weight:600;color:var(--ink);font-size:11px;letter-spacing:0;font-variant-numeric:tabular-nums;text-transform:none;}
+select,input[type=text],input[type=number],input[type=file]{
+  width:100%;background:#fff;border:1px solid var(--rule);border-radius:var(--r);
+  padding:6px 8px;font-size:12px;
+}
+select{font-family:var(--mono);font-size:11.5px;cursor:pointer;}
+input[type=range]{width:100%;accent-color:var(--c1);cursor:pointer;height:18px;}
+
+.seg{display:flex;border:1px solid var(--rule);border-radius:var(--r);overflow:hidden;}
+.seg button{
+  flex:1;border:0;border-radius:0;background:var(--card-2);color:var(--ink-2);
+  padding:6px 4px;font-size:10px;letter-spacing:.09em;
+}
+.seg button + button{border-left:1px solid var(--rule);}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card);}
+.seg button:hover{background:var(--ink-2);color:var(--card);}
+.seg button[aria-pressed=true]:hover{background:var(--ink);}
+
+.row{display:flex;gap:8px;}
+.row > *{flex:1;min-width:0;}
+
+.hint{font-size:11px;color:var(--ink-2);line-height:1.45;}
+.hint code{font-family:var(--mono);font-size:10.5px;background:var(--card-2);padding:1px 4px;border-radius:2px;}
+.warn{font-size:11px;color:var(--c5);border-left:2px solid var(--c5);padding-left:8px;line-height:1.45;}
+.hide{display:none !important;}
+
+/* layer editor */
+.layers{display:flex;flex-direction:column;gap:6px;}
+.layer{
+  display:grid;grid-template-columns:15px 1fr 62px 22px;gap:6px;align-items:center;
+  background:var(--card-2);border:1px solid var(--rule-soft);border-radius:var(--r);padding:5px 6px;
+}
+.layer .ix{font-family:var(--mono);font-size:10px;color:var(--ink-3);text-align:center;}
+.layer select{padding:3px 5px;font-size:10.5px;background:#fff;}
+.layer .units{display:flex;align-items:center;gap:3px;}
+.layer .units input{width:100%;padding:3px 4px;font-family:var(--mono);font-size:11px;text-align:center;}
+.layer .rm{
+  border:0;background:transparent;color:var(--ink-3);padding:0;font-size:14px;line-height:1;
+  cursor:pointer;border-radius:2px;
+}
+.layer .rm:hover{background:transparent;color:var(--c5);}
+
+/* csv column picker */
+.cols{max-height:150px;overflow:auto;border:1px solid var(--rule-soft);border-radius:var(--r);background:#fff;padding:4px;}
+.colrow{display:flex;align-items:center;gap:7px;padding:3px 5px;font-family:var(--mono);font-size:11px;border-radius:2px;}
+.colrow:hover{background:var(--card-2);}
+.colrow input{margin:0;accent-color:var(--c0);}
+.colrow .tag{margin-left:auto;font-size:9px;letter-spacing:.08em;color:var(--ink-3);text-transform:uppercase;}
+.colrow.dis{opacity:.42;}
+
+.drop{
+  border:1px dashed var(--rule);border-radius:var(--r);background:var(--card-2);
+  padding:16px 12px;text-align:center;color:var(--ink-2);font-size:11.5px;cursor:pointer;
+  transition:border-color .15s,background .15s;
+}
+.drop:hover,.drop.over{border-color:var(--c1);background:#fff;color:var(--ink);}
+.drop b{display:block;font-family:var(--mono);font-size:11px;color:var(--ink);margin-bottom:2px;}
+
+/* ---------- canvases ---------- */
+.canvas-wrap{position:relative;background:#fff;border-bottom:1px solid var(--rule);}
+#field{display:block;width:100%;cursor:crosshair;}
+#diagram{display:block;width:100%;}
+.chart{display:block;width:100%;background:#fff;}
+
+.badge{
+  position:absolute;top:9px;left:9px;
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;
+  background:rgba(255,255,255,.9);border:1px solid var(--rule);border-radius:2px;
+  padding:3px 7px;color:var(--ink-2);backdrop-filter:blur(2px);
+}
+.badge.focus{border-color:var(--c1);color:var(--c1);}
+
+.legend{display:flex;flex-wrap:wrap;gap:10px 16px;padding:9px 12px;font-size:11px;color:var(--ink-2);align-items:center;}
+.key{display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10.5px;}
+.sw{width:10px;height:10px;border-radius:50%;flex:none;}
+.sw.hollow{border-radius:0;background:transparent;border:1.5px solid var(--ink-2);}
+
+/* probe */
+.probe{padding:10px 12px;border-top:1px solid var(--rule);}
+.probe .empty{font-size:11px;color:var(--ink-3);font-family:var(--mono);}
+.pbars{display:flex;flex-direction:column;gap:4px;margin-top:7px;}
+.pbar{display:grid;grid-template-columns:88px 1fr 46px;gap:8px;align-items:center;font-family:var(--mono);font-size:10.5px;}
+.pbar .track{height:8px;background:var(--card-2);border-radius:1px;overflow:hidden;}
+.pbar .fill{height:100%;}
+.pbar .v{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-2);}
+
+/* metrics */
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--rule-soft);border:1px solid var(--rule-soft);}
+.mgrid div{background:var(--card);padding:7px 9px;}
+.mgrid span{display:block;font-family:var(--mono);font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);}
+.mgrid b{font-family:var(--mono);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em;}
+
+table.cm{border-collapse:collapse;width:100%;font-family:var(--mono);font-size:10px;}
+table.cm th,table.cm td{border:1px solid var(--rule-soft);padding:4px 3px;text-align:center;font-variant-numeric:tabular-nums;}
+table.cm th{font-weight:500;color:var(--ink-3);font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;background:var(--card-2);}
+table.cm th.rowh{text-align:right;padding-right:6px;max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+table.cm td.diag{font-weight:700;}
+
+.pr{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:10px;}
+.pr th{font-weight:500;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);text-align:right;padding:3px 4px;}
+.pr th:first-child{text-align:left;}
+.pr td{padding:3px 4px;text-align:right;font-variant-numeric:tabular-nums;border-top:1px solid var(--rule-soft);}
+.pr td:first-child{text-align:left;display:flex;align-items:center;gap:5px;}
+
+footer{margin-top:18px;font-family:var(--mono);font-size:10px;color:var(--ink-3);letter-spacing:.04em;text-align:center;}
+footer b{color:var(--ink-2);font-weight:500;}
+
+@media(prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand">
+    <h1>NEURAL BENCH<span class="dot">.</span></h1>
+    <p>A dense network written from scratch — forward pass, backprop and optimizers, no libraries. Change something and watch the boundary move.</p>
+  </div>
+
+  <div class="readouts">
+    <div class="ro"><span>Epoch</span><b id="roEpoch">0</b></div>
+    <div class="ro"><span>Train loss</span><b id="roTrL">—</b></div>
+    <div class="ro"><span>Test loss</span><b id="roTeL">—</b></div>
+    <div class="ro"><span>Test acc</span><b id="roTeA">—</b></div>
+  </div>
+
+  <div class="transport">
+    <button id="btnTrain" class="primary">Train</button>
+    <button id="btnStep" class="ghost">Step</button>
+    <button id="btnReset" class="ghost">Reset</button>
+    <span class="speedwrap">Speed <input type="range" id="speed" min="1" max="20" step="1"> <b id="speedVal" style="color:var(--ink);font-family:var(--mono)"></b></span>
+  </div>
+</header>
+
+<div class="grid">
+
+  <!-- ============ LEFT ============ -->
+  <div class="col col-left">
+
+    <section class="panel">
+      <h2>Data</h2>
+      <div class="body">
+        <div class="seg">
+          <button id="srcBuiltin" aria-pressed="true">Built-in</button>
+          <button id="srcCSV" aria-pressed="false">Your CSV</button>
+        </div>
+
+        <div id="builtinBox" style="display:flex;flex-direction:column;gap:11px;">
+          <div class="field">
+            <label for="dsSelect">Shape</label>
+            <select id="dsSelect"></select>
+          </div>
+          <div class="field">
+            <label for="samples">Points <b id="samplesVal"></b></label>
+            <input type="range" id="samples" min="100" max="2000" step="50">
+          </div>
+          <div class="field">
+            <label for="noise">Noise <b id="noiseVal"></b></label>
+            <input type="range" id="noise" min="0" max="1.2" step="0.01">
+          </div>
+        </div>
+
+        <div id="csvBox" class="hide" style="display:flex;flex-direction:column;gap:11px;">
+          <div class="drop" id="dropZone" tabindex="0" role="button">
+            <b>Drop a CSV here</b>
+            First row should be column names.
+          </div>
+          <input type="file" id="csvFile" accept=".csv,text/csv" class="hide">
+          <p class="hint hide" id="csvMeta"></p>
+          <p class="warn hide" id="csvErr"></p>
+          <div id="csvConfig" class="hide" style="display:flex;flex-direction:column;gap:11px;">
+            <div class="field">
+              <label for="targetSel">Predict this column</label>
+              <select id="targetSel"></select>
+            </div>
+            <div class="field">
+              <label>Use these as inputs</label>
+              <div class="cols" id="featureList"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="field" id="viewBox">
+          <label>Plot which two inputs</label>
+          <div class="row">
+            <select id="viewX" aria-label="Horizontal axis"></select>
+            <select id="viewY" aria-label="Vertical axis"></select>
+          </div>
+          <p class="hint">Everything else is held at its average.</p>
+        </div>
+
+        <div class="field">
+          <label for="split">Train / test split <b id="splitVal"></b></label>
+          <input type="range" id="split" min="0.3" max="0.95" step="0.05">
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Network <em id="archNote"></em></h2>
+      <div class="body">
+        <div class="seg">
+          <button id="modeSimple" aria-pressed="true">Simple</button>
+          <button id="modeAdv" aria-pressed="false">Advanced</button>
+        </div>
+
+        <div id="simpleBox" style="display:flex;flex-direction:column;gap:11px;">
+          <div class="field">
+            <label for="depth">Hidden layers <b id="depthVal"></b></label>
+            <input type="range" id="depth" min="1" max="8" step="1">
+          </div>
+          <div class="field">
+            <label for="width">Neurons <b id="widthVal"></b></label>
+            <input type="range" id="width" min="1" max="24" step="1">
+          </div>
+          <div class="field">
+            <label for="actSel">Activation</label>
+            <select id="actSel"></select>
+          </div>
+          <p class="hint">Switch to Advanced to size each layer on its own.</p>
+        </div>
+
+        <div id="advBox" class="hide" style="display:flex;flex-direction:column;gap:9px;">
+          <div class="layers" id="layerList"></div>
+          <button id="addLayer" class="ghost">Add layer</button>
+          <p class="hint">Left to right: activation, then neuron count.</p>
+        </div>
+
+        <div class="field">
+          <label for="seed">Random seed</label>
+          <div class="row">
+            <input type="number" id="seed" min="1" step="1">
+            <button id="reseed" class="ghost" style="flex:0 0 auto">Shuffle</button>
+          </div>
+          <p class="hint">Same seed, same run — every time.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Training</h2>
+      <div class="body">
+        <div class="field">
+          <label for="optSel">Optimizer</label>
+          <select id="optSel">
+            <option value="sgd">SGD</option>
+            <option value="momentum">SGD + momentum</option>
+            <option value="adam">Adam</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="lr">Learning rate <b id="lrVal"></b></label>
+          <input type="range" id="lr" min="-3" max="0.3" step="0.02">
+        </div>
+        <div class="field">
+          <label for="batch">Batch size <b id="batchVal"></b></label>
+          <input type="range" id="batch" min="0" max="8" step="1">
+        </div>
+        <div class="field">
+          <label for="l2">L2 penalty <b id="l2Val"></b></label>
+          <input type="range" id="l2" min="0" max="0.1" step="0.001">
+          <p class="hint">Pulls weights toward zero. Raise it when the test curve drifts away from the train curve.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ CENTER ============ -->
+  <div class="col col-mid">
+
+    <section class="panel">
+      <h2>Field <em>click to test a point</em></h2>
+      <div class="canvas-wrap">
+        <canvas id="field"></canvas>
+        <div class="badge" id="fieldBadge">Decision boundary</div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="probe">
+        <div id="probeBody"><p class="empty">Click the plot to test a point.</p></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Weights <em>hover a neuron to see what it responds to</em></h2>
+      <div class="canvas-wrap" style="border-bottom:0">
+        <canvas id="diagram"></canvas>
+      </div>
+      <div class="legend">
+        <span class="key"><span class="sw" style="background:#d62f72"></span>positive weight</span>
+        <span class="key"><span class="sw" style="background:#1f4fa8"></span>negative weight</span>
+        <span class="key">thickness = magnitude</span>
+        <span class="key" style="margin-left:auto">click to pin a neuron</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ RIGHT ============ -->
+  <div class="col col-right">
+
+    <section class="panel">
+      <h2>Loss <em>solid train · dashed test</em></h2>
+      <canvas id="lossChart" class="chart"></canvas>
+    </section>
+
+    <section class="panel">
+      <h2>Accuracy</h2>
+      <canvas id="accChart" class="chart"></canvas>
+    </section>
+
+    <section class="panel">
+      <h2>Scores <em>held-out test set</em></h2>
+      <div class="mgrid" id="mgrid"></div>
+      <div class="body tight" id="prtable"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Confusion <em>rows: true · cols: predicted</em></h2>
+      <div class="body tight" id="confusion"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Weights file</h2>
+      <div class="body tight">
+        <div class="row">
+          <button id="btnSave" class="ghost">Save</button>
+          <button id="btnLoad" class="ghost">Load</button>
+        </div>
+        <input type="file" id="weightFile" accept=".json,application/json" class="hide">
+        <p class="hint">Saves the trained weights, the input scaling and the class names as JSON.</p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<footer>
+  <b>Space</b> train / pause &nbsp;·&nbsp; <b>S</b> one epoch &nbsp;·&nbsp; <b>R</b> reset weights
+</footer>
+
+</div>
+<script>/* ============================================================
+   NEURAL BENCH — engine
+   From-scratch dense network: forward, backprop, optimizers.
+   No dependencies. Typed arrays throughout.
+   ============================================================ */
+
+/* ---------- seeded RNG ---------- */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gauss(rng) {
+  let u = 0, v = 0;
+  while (u === 0) u = rng();
+  while (v === 0) v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+/* ---------- activations ---------- */
+const ACT = {
+  relu:    { f: z => (z > 0 ? z : 0),            d: (z, a) => (z > 0 ? 1 : 0),   he: true,  label: 'ReLU' },
+  leaky:   { f: z => (z > 0 ? z : 0.01 * z),     d: (z, a) => (z > 0 ? 1 : 0.01), he: true, label: 'Leaky ReLU' },
+  tanh:    { f: z => Math.tanh(z),               d: (z, a) => 1 - a * a,          he: false, label: 'tanh' },
+  sigmoid: { f: z => 1 / (1 + Math.exp(-z)),     d: (z, a) => a * (1 - a),        he: false, label: 'Sigmoid' },
+  linear:  { f: z => z,                          d: () => 1,                      he: false, label: 'Linear' },
+};
+
+function softmaxInto(z, out) {
+  let m = -Infinity;
+  for (let i = 0; i < z.length; i++) if (z[i] > m) m = z[i];
+  let s = 0;
+  for (let i = 0; i < z.length; i++) { const e = Math.exp(z[i] - m); out[i] = e; s += e; }
+  for (let i = 0; i < z.length; i++) out[i] /= s;
+  return out;
+}
+function softmax(z) { return softmaxInto(z, new Float64Array(z.length)); }
+
+/* ============================================================
+   Net
+   spec: { inDim, hidden: [{units, act}], outDim, seed }
+   Output layer is always softmax + categorical cross-entropy.
+   Binary problems are just the 2-class case.
+   ============================================================ */
+class Net {
+  constructor(inDim, hidden, outDim, seed) {
+    this.inDim = inDim;
+    this.outDim = outDim;
+    this.hidden = hidden.map(h => ({ units: h.units, act: h.act }));
+    this.sizes = [inDim, ...this.hidden.map(h => h.units), outDim];
+    this.acts = [...this.hidden.map(h => h.act), 'softmax'];
+    this.L = this.sizes.length - 1;
+    this.seed = seed;
+
+    const rng = mulberry32(seed);
+    this.W = []; this.b = [];
+    for (let l = 0; l < this.L; l++) {
+      const nin = this.sizes[l], nout = this.sizes[l + 1];
+      const a = this.acts[l];
+      const gain = (ACT[a] && ACT[a].he) ? Math.sqrt(2 / nin) : Math.sqrt(1 / nin);
+      const W = new Float64Array(nout * nin);
+      for (let i = 0; i < W.length; i++) W[i] = gauss(rng) * gain;
+      this.W.push(W);
+      this.b.push(new Float64Array(nout));
+    }
+    this.resetOptimizer();
+    this.t = 0;
+  }
+
+  resetOptimizer() {
+    this.mW = this.W.map(w => new Float64Array(w.length));
+    this.vW = this.W.map(w => new Float64Array(w.length));
+    this.mb = this.b.map(w => new Float64Array(w.length));
+    this.vb = this.b.map(w => new Float64Array(w.length));
+    this.t = 0;
+  }
+
+  /* Scratch buffers. Every forward/backward reuses them, so a full
+     decision-boundary sweep (thousands of passes per frame) allocates nothing.
+     Contract: consume the returned array before calling forward() again. */
+  _scratch() {
+    if (this._A) return;
+    this._A = [null]; this._Z = []; this._D = [new Float64Array(this.sizes[0])];
+    for (let l = 0; l < this.L; l++) {
+      this._Z.push(new Float64Array(this.sizes[l + 1]));
+      this._A.push(new Float64Array(this.sizes[l + 1]));
+      this._D.push(new Float64Array(this.sizes[l + 1]));
+    }
+    this._g = {
+      gW: this.W.map(w => new Float64Array(w.length)),
+      gb: this.b.map(w => new Float64Array(w.length)),
+    };
+  }
+
+  /* forward one sample. cache optional: {A, Z} */
+  forward(x, cache) {
+    this._scratch();
+    const A = this._A, Z = this._Z;
+    A[0] = x;
+    let a = x;
+    for (let l = 0; l < this.L; l++) {
+      const nin = this.sizes[l], nout = this.sizes[l + 1];
+      const W = this.W[l], b = this.b[l], z = Z[l], out = A[l + 1];
+      for (let i = 0; i < nout; i++) {
+        let s = b[i];
+        const off = i * nin;
+        for (let j = 0; j < nin; j++) s += W[off + j] * a[j];
+        z[i] = s;
+      }
+      if (l === this.L - 1) {
+        softmaxInto(z, out);
+      } else {
+        const f = ACT[this.acts[l]].f;
+        for (let i = 0; i < nout; i++) out[i] = f(z[i]);
+      }
+      a = out;
+    }
+    if (cache) { cache.A = A; cache.Z = Z; }
+    return a;
+  }
+
+  zeroGrads() {
+    this._scratch();
+    for (const w of this._g.gW) w.fill(0);
+    for (const w of this._g.gb) w.fill(0);
+    return this._g;
+  }
+
+  /* accumulate gradients for one sample into g; returns its loss */
+  accumulate(x, yIdx, g) {
+    const c = {};
+    const p = this.forward(x, c);
+    const loss = -Math.log(Math.max(p[yIdx], 1e-12));
+
+    const D = this._D;
+    let dz = D[this.L];
+    for (let i = 0; i < p.length; i++) dz[i] = p[i] - (i === yIdx ? 1 : 0);
+
+    for (let l = this.L - 1; l >= 0; l--) {
+      const nin = this.sizes[l], nout = this.sizes[l + 1];
+      const aPrev = c.A[l];
+      const GW = g.gW[l], GB = g.gb[l];
+      for (let i = 0; i < nout; i++) {
+        const d = dz[i];
+        GB[i] += d;
+        if (d === 0) continue;
+        const off = i * nin;
+        for (let j = 0; j < nin; j++) GW[off + j] += d * aPrev[j];
+      }
+      if (l > 0) {
+        const W = this.W[l];
+        const da = D[l];
+        da.fill(0);
+        for (let i = 0; i < nout; i++) {
+          const d = dz[i];
+          if (d === 0) continue;
+          const off = i * nin;
+          for (let j = 0; j < nin; j++) da[j] += W[off + j] * d;
+        }
+        const act = ACT[this.acts[l - 1]];
+        const zPrev = c.Z[l - 1];
+        for (let j = 0; j < nin; j++) da[j] *= act.d(zPrev[j], aPrev[j]);
+        dz = da;
+      }
+    }
+    return loss;
+  }
+
+  /* apply one optimizer step. opts: {opt, lr, l2, momentum} */
+  step(g, n, opts) {
+    const { opt, lr, l2 } = opts;
+    const mu = opts.momentum !== undefined ? opts.momentum : 0.9;
+    const b1 = 0.9, b2 = 0.999, eps = 1e-8;
+    this.t++;
+    const scale = 1 / n;
+
+    for (let l = 0; l < this.L; l++) {
+      const W = this.W[l], b = this.b[l];
+      const gW = g.gW[l], gb = g.gb[l];
+
+      for (let i = 0; i < W.length; i++) {
+        let grad = gW[i] * scale + l2 * W[i];
+        if (opt === 'sgd') {
+          W[i] -= lr * grad;
+        } else if (opt === 'momentum') {
+          this.mW[l][i] = mu * this.mW[l][i] - lr * grad;
+          W[i] += this.mW[l][i];
+        } else { // adam
+          this.mW[l][i] = b1 * this.mW[l][i] + (1 - b1) * grad;
+          this.vW[l][i] = b2 * this.vW[l][i] + (1 - b2) * grad * grad;
+          const mh = this.mW[l][i] / (1 - Math.pow(b1, this.t));
+          const vh = this.vW[l][i] / (1 - Math.pow(b2, this.t));
+          W[i] -= lr * mh / (Math.sqrt(vh) + eps);
+        }
+      }
+      for (let i = 0; i < b.length; i++) {
+        const grad = gb[i] * scale;
+        if (opt === 'sgd') {
+          b[i] -= lr * grad;
+        } else if (opt === 'momentum') {
+          this.mb[l][i] = mu * this.mb[l][i] - lr * grad;
+          b[i] += this.mb[l][i];
+        } else {
+          this.mb[l][i] = b1 * this.mb[l][i] + (1 - b1) * grad;
+          this.vb[l][i] = b2 * this.vb[l][i] + (1 - b2) * grad * grad;
+          const mh = this.mb[l][i] / (1 - Math.pow(b1, this.t));
+          const vh = this.vb[l][i] / (1 - Math.pow(b2, this.t));
+          b[i] -= lr * mh / (Math.sqrt(vh) + eps);
+        }
+      }
+    }
+  }
+
+  /* one pass over the data in mini-batches. Returns mean loss. */
+  trainEpoch(X, y, idx, rng, opts) {
+    // Fisher-Yates on the index array
+    for (let i = idx.length - 1; i > 0; i--) {
+      const j = (rng() * (i + 1)) | 0;
+      const t = idx[i]; idx[i] = idx[j]; idx[j] = t;
+    }
+    const bs = Math.max(1, Math.min(opts.batchSize, idx.length));
+    let total = 0;
+    for (let start = 0; start < idx.length; start += bs) {
+      const end = Math.min(start + bs, idx.length);
+      const g = this.zeroGrads();
+      for (let k = start; k < end; k++) {
+        total += this.accumulate(X[idx[k]], y[idx[k]], g);
+      }
+      this.step(g, end - start, opts);
+    }
+    return total / idx.length;
+  }
+
+  evaluate(X, y, idx) {
+    let loss = 0, correct = 0;
+    const K = this.outDim;
+    const cm = [];
+    for (let i = 0; i < K; i++) cm.push(new Int32Array(K));
+    for (let k = 0; k < idx.length; k++) {
+      const i = idx[k];
+      const p = this.forward(X[i]);
+      loss += -Math.log(Math.max(p[y[i]], 1e-12));
+      let best = 0;
+      for (let c = 1; c < K; c++) if (p[c] > p[best]) best = c;
+      cm[y[i]][best]++;
+      if (best === y[i]) correct++;
+    }
+    const n = Math.max(1, idx.length);
+    return { loss: loss / n, acc: correct / n, cm, n: idx.length };
+  }
+
+  /* activations of one specific neuron across a set of inputs */
+  activationOf(x, layer, unit) {
+    const c = {};
+    this.forward(x, c);
+    // layer 0 = input, layer l = output of hidden layer l-1, last = softmax
+    return c.A[layer][unit];
+  }
+
+  toJSON() {
+    return {
+      format: 'neural-bench/1',
+      inDim: this.inDim, outDim: this.outDim, seed: this.seed,
+      hidden: this.hidden,
+      W: this.W.map(w => Array.from(w)),
+      b: this.b.map(w => Array.from(w)),
+    };
+  }
+
+  static fromJSON(o) {
+    const net = new Net(o.inDim, o.hidden, o.outDim, o.seed || 1);
+    for (let l = 0; l < net.L; l++) {
+      net.W[l] = Float64Array.from(o.W[l]);
+      net.b[l] = Float64Array.from(o.b[l]);
+    }
+    net.resetOptimizer();
+    return net;
+  }
+}
+
+/* ============================================================
+   Datasets — every generator is seeded and reproducible
+   ============================================================ */
+const DATASETS = {
+  spiral: {
+    label: 'Spiral',
+    classes: ['Arm A', 'Arm B'],
+    gen(n, noise, rng) {
+      const X = [], y = [];
+      const per = Math.floor(n / 2);
+      for (let c = 0; c < 2; c++) {
+        for (let i = 0; i < per; i++) {
+          const r = (i / per) * 5;
+          const t = 1.75 * (i / per) * Math.PI + c * Math.PI + gauss(rng) * noise * 0.6;
+          X.push([r * Math.sin(t) + gauss(rng) * noise, r * Math.cos(t) + gauss(rng) * noise]);
+          y.push(c);
+        }
+      }
+      return { X, y };
+    },
+  },
+  circles: {
+    label: 'Concentric circles',
+    classes: ['Inner', 'Outer'],
+    gen(n, noise, rng) {
+      const X = [], y = [];
+      const per = Math.floor(n / 2);
+      for (let c = 0; c < 2; c++) {
+        const base = c === 0 ? 1.4 : 4.2;
+        for (let i = 0; i < per; i++) {
+          const t = rng() * 2 * Math.PI;
+          const r = base + gauss(rng) * noise * 1.1;
+          X.push([r * Math.cos(t), r * Math.sin(t)]);
+          y.push(c);
+        }
+      }
+      return { X, y };
+    },
+  },
+  moons: {
+    label: 'Two moons',
+    classes: ['Upper', 'Lower'],
+    gen(n, noise, rng) {
+      const X = [], y = [];
+      const per = Math.floor(n / 2);
+      for (let i = 0; i < per; i++) {
+        const t = rng() * Math.PI;
+        X.push([3 * Math.cos(t) - 1.4 + gauss(rng) * noise, 3 * Math.sin(t) - 1.2 + gauss(rng) * noise]);
+        y.push(0);
+      }
+      for (let i = 0; i < per; i++) {
+        const t = rng() * Math.PI;
+        X.push([3 * Math.cos(t + Math.PI) + 1.4 + gauss(rng) * noise, 3 * Math.sin(t + Math.PI) + 1.2 + gauss(rng) * noise]);
+        y.push(1);
+      }
+      return { X, y };
+    },
+  },
+  xor: {
+    label: 'XOR quadrants',
+    classes: ['Same sign', 'Opposite sign'],
+    gen(n, noise, rng) {
+      const X = [], y = [];
+      for (let i = 0; i < n; i++) {
+        const a = (rng() * 2 - 1) * 5, b = (rng() * 2 - 1) * 5;
+        const px = a + gauss(rng) * noise, py = b + gauss(rng) * noise;
+        X.push([px, py]);
+        y.push(a * b > 0 ? 0 : 1);
+      }
+      return { X, y };
+    },
+  },
+  blobs: {
+    label: 'Three blobs',
+    classes: ['Blob 1', 'Blob 2', 'Blob 3'],
+    gen(n, noise, rng) {
+      const centers = [[-3, -2.4], [3.2, -2], [0, 3.4]];
+      const X = [], y = [];
+      const per = Math.floor(n / 3);
+      for (let c = 0; c < 3; c++) {
+        for (let i = 0; i < per; i++) {
+          X.push([centers[c][0] + gauss(rng) * (0.7 + noise), centers[c][1] + gauss(rng) * (0.7 + noise)]);
+          y.push(c);
+        }
+      }
+      return { X, y };
+    },
+  },
+};
+
+/* ---------- standardization ---------- */
+function fitScaler(X, idx) {
+  const d = X[0].length;
+  const mean = new Float64Array(d), std = new Float64Array(d);
+  for (let k = 0; k < idx.length; k++) {
+    const row = X[idx[k]];
+    for (let j = 0; j < d; j++) mean[j] += row[j];
+  }
+  for (let j = 0; j < d; j++) mean[j] /= Math.max(1, idx.length);
+  for (let k = 0; k < idx.length; k++) {
+    const row = X[idx[k]];
+    for (let j = 0; j < d; j++) { const v = row[j] - mean[j]; std[j] += v * v; }
+  }
+  for (let j = 0; j < d; j++) {
+    std[j] = Math.sqrt(std[j] / Math.max(1, idx.length));
+    if (!isFinite(std[j]) || std[j] < 1e-9) std[j] = 1;
+  }
+  return { mean: Array.from(mean), std: Array.from(std) };
+}
+function applyScaler(X, sc) {
+  return X.map(row => {
+    const out = new Float64Array(row.length);
+    for (let j = 0; j < row.length; j++) out[j] = (row[j] - sc.mean[j]) / sc.std[j];
+    return out;
+  });
+}
+
+/* ---------- CSV ---------- */
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQ = false;
+      } else field += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') { row.push(field); field = ''; }
+    else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+    else if (ch === '\r') { /* skip */ }
+    else field += ch;
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.length > 1 || (r.length === 1 && r[0].trim() !== ''));
+}
+</script>
+<script>/* ============================================================
+   NEURAL BENCH — app
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const CLASS_COLORS = ['#1f4fa8', '#d62f72', '#0e8a6a', '#b8790a', '#6b3fa0', '#a83c26', '#2b7f9e', '#8a5d2b', '#4a6b1f', '#96227a'];
+const PAPER_RGB = [255, 255, 255];
+const RES = 76;
+const MAX_CLASSES = 10;
+
+const state = {
+  source: 'builtin',
+  dataset: 'spiral',
+  samples: 400,
+  noise: 0.35,
+  raw: null,              // {X:[[..]], y:[int], classes:[str], names:[str]}
+  csv: null,              // {header, rows, numeric:[bool], uniques:[]}
+  featureIdx: [0, 1],     // columns of raw.X actually fed to the net
+  viewX: 0, viewY: 1,     // indices into featureIdx used for the 2-D view
+  split: 0.75,
+  seed: 1,
+
+  mode: 'simple',
+  simple: { depth: 2, width: 8, act: 'tanh' },
+  layers: [{ units: 8, act: 'tanh' }, { units: 8, act: 'tanh' }],
+
+  opts: { opt: 'adam', lr: 0.02, l2: 0, batchSize: 16 },
+
+  net: null, scaler: null, Xs: null, trainIdx: [], testIdx: [],
+  epoch: 0, history: [], running: false, speed: 3, rng: null,
+  focus: null,            // {layer, unit} — a neuron whose field is on screen
+  probe: null,            // [x, y] in original view-plane coordinates
+  lastMetrics: null,
+  fieldCache: null,
+};
+
+/* ---------- small helpers ---------- */
+const fmt = (v, d = 3) => (isFinite(v) ? v.toFixed(d) : '—');
+const pct = v => (isFinite(v) ? (v * 100).toFixed(1) + '%' : '—');
+function hexRGB(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+function classColor(i) { return CLASS_COLORS[i % CLASS_COLORS.length]; }
+
+function hidpi(canvas, cssH) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth || 400;
+  const h = cssH;
+  canvas.style.height = h + 'px';
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+/* ============================================================
+   DATA
+   ============================================================ */
+function buildBuiltin() {
+  const ds = DATASETS[state.dataset];
+  const { X, y } = ds.gen(state.samples, state.noise, mulberry32(state.seed * 7919 + 13));
+  state.raw = { X, y, classes: ds.classes.slice(), names: ['x\u2081', 'x\u2082'] };
+  state.featureIdx = [0, 1];
+  state.viewX = 0; state.viewY = 1;
+}
+
+function buildFromCSV() {
+  const c = state.csv;
+  if (!c) return false;
+  const target = c.targetCol;
+  const feats = c.featureCols;
+  if (target == null || feats.length === 0) return false;
+
+  const labels = [];
+  const map = new Map();
+  const X = [], y = [];
+  for (const row of c.rows) {
+    const vals = [];
+    let ok = true;
+    for (const f of feats) {
+      const v = parseFloat(row[f]);
+      if (!isFinite(v)) { ok = false; break; }
+      vals.push(v);
+    }
+    if (!ok) continue;
+    const lab = (row[target] || '').trim();
+    if (lab === '') continue;
+    if (!map.has(lab)) { map.set(lab, labels.length); labels.push(lab); }
+    X.push(vals); y.push(map.get(lab));
+  }
+  if (X.length < 10) { csvError('Only ' + X.length + ' usable rows. Check that the feature columns are numeric.'); return false; }
+  if (labels.length < 2) { csvError('The target column has one value. Pick a column with at least two classes.'); return false; }
+  if (labels.length > MAX_CLASSES) { csvError('The target column has ' + labels.length + ' distinct values. Pick one with ' + MAX_CLASSES + ' or fewer.'); return false; }
+  csvError('');
+  state.raw = { X, y, classes: labels, names: feats.map(f => c.header[f]) };
+  state.featureIdx = feats.map((_, i) => i);
+  if (state.viewX >= feats.length) state.viewX = 0;
+  if (state.viewY >= feats.length) state.viewY = Math.min(1, feats.length - 1);
+  return true;
+}
+function csvError(msg) {
+  const el = $('csvErr');
+  el.textContent = msg;
+  el.classList.toggle('hide', !msg);
+}
+
+/* split + standardize */
+function prepare() {
+  const n = state.raw.X.length;
+  const idx = Array.from({ length: n }, (_, i) => i);
+  const rng = mulberry32(state.seed * 104729 + 7);
+  for (let i = n - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = idx[i]; idx[i] = idx[j]; idx[j] = t; }
+  const cut = Math.max(1, Math.min(n - 1, Math.round(n * state.split)));
+  state.trainIdx = idx.slice(0, cut);
+  state.testIdx = idx.slice(cut);
+  state.scaler = fitScaler(state.raw.X, state.trainIdx);
+  state.Xs = applyScaler(state.raw.X, state.scaler);
+}
+
+/* ============================================================
+   NETWORK
+   ============================================================ */
+function currentLayers() {
+  if (state.mode === 'simple') {
+    return Array.from({ length: state.simple.depth }, () => ({ units: state.simple.width, act: state.simple.act }));
+  }
+  return state.layers.map(l => ({ units: l.units, act: l.act }));
+}
+
+function rebuild(keepData) {
+  if (!keepData) {
+    if (state.source === 'builtin') buildBuiltin();
+    else if (!buildFromCSV()) { return; }
+  }
+  prepare();
+  state.net = new Net(state.raw.X[0].length, currentLayers(), state.raw.classes.length, state.seed);
+  state.rng = mulberry32(state.seed * 2654435761 + 1);
+  state.epoch = 0;
+  state.history = [];
+  state.focus = null;
+  state.probe = null;
+  state.lastMetrics = null;
+  evaluate();
+  renderAll();
+}
+
+function evaluate() {
+  const tr = state.net.evaluate(state.Xs, state.raw.y, state.trainIdx);
+  const te = state.testIdx.length ? state.net.evaluate(state.Xs, state.raw.y, state.testIdx) : tr;
+  state.lastMetrics = { tr, te };
+  state.history.push({ e: state.epoch, trL: tr.loss, teL: te.loss, trA: tr.acc, teA: te.acc });
+  if (state.history.length > 900) state.history = state.history.filter((_, i) => i % 2 === 0 || i > 700);
+}
+
+/* ============================================================
+   TRAINING LOOP
+   ============================================================ */
+let rafId = null;
+function tick() {
+  if (!state.running) return;
+  const t0 = performance.now();
+  let done = 0;
+  while (done < state.speed && performance.now() - t0 < 26) {
+    state.net.trainEpoch(state.Xs, state.raw.y, state.trainIdx, state.rng, state.opts);
+    state.epoch++; done++;
+  }
+  evaluate();
+  renderAll();
+  rafId = requestAnimationFrame(tick);
+}
+function setRunning(v) {
+  state.running = v;
+  const b = $('btnTrain');
+  b.textContent = v ? 'Pause' : 'Train';
+  b.classList.toggle('live', v);
+  if (v) { rafId = requestAnimationFrame(tick); }
+  else if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+}
+function stepOnce() {
+  state.net.trainEpoch(state.Xs, state.raw.y, state.trainIdx, state.rng, state.opts);
+  state.epoch++;
+  evaluate();
+  renderAll();
+}
+
+/* ============================================================
+   FIELD (decision boundary / neuron activation)
+   ============================================================ */
+function domain() {
+  const vx = state.viewX, vy = state.viewY;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const row of state.raw.X) {
+    if (row[vx] < x0) x0 = row[vx]; if (row[vx] > x1) x1 = row[vx];
+    if (row[vy] < y0) y0 = row[vy]; if (row[vy] > y1) y1 = row[vy];
+  }
+  const px = (x1 - x0) * 0.09 || 1, py = (y1 - y0) * 0.09 || 1;
+  return { x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py };
+}
+
+function featureVector(xv, yv) {
+  const d = state.raw.X[0].length;
+  const v = new Float64Array(d); // every non-view feature sits at its mean => 0 after scaling
+  v[state.viewX] = (xv - state.scaler.mean[state.viewX]) / state.scaler.std[state.viewX];
+  v[state.viewY] = (yv - state.scaler.mean[state.viewY]) / state.scaler.std[state.viewY];
+  return v;
+}
+
+function drawField() {
+  const cv = $('field');
+  const H = Math.max(300, Math.min(560, cv.clientWidth * 0.78));
+  const { ctx, w, h } = hidpi(cv, H);
+  const pad = { l: 40, r: 12, t: 12, b: 30 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const D = domain();
+  const sx = v => pad.l + (v - D.x0) / (D.x1 - D.x0) * pw;
+  const sy = v => pad.t + (1 - (v - D.y0) / (D.y1 - D.y0)) * ph;
+
+  ctx.clearRect(0, 0, w, h);
+
+  /* --- field buffer --- */
+  if (!drawField._off) {
+    const c = document.createElement('canvas');
+    c.width = RES; c.height = RES;
+    drawField._off = c;
+    drawField._octx = c.getContext('2d');
+    drawField._img = drawField._octx.createImageData(RES, RES);
+  }
+  const off = drawField._off, octx = drawField._octx, img = drawField._img;
+  const K = state.raw.classes.length;
+  const focus = state.focus;
+
+  const vals = focus ? new Float64Array(RES * RES) : null;
+  const cls = new Uint8Array(RES * RES);
+  const conf = new Float64Array(RES * RES);
+  let vmin = Infinity, vmax = -Infinity;
+
+  for (let j = 0; j < RES; j++) {
+    const yv = D.y1 - (j + 0.5) / RES * (D.y1 - D.y0);
+    for (let i = 0; i < RES; i++) {
+      const xv = D.x0 + (i + 0.5) / RES * (D.x1 - D.x0);
+      const v = featureVector(xv, yv);
+      const k = j * RES + i;
+      if (focus) {
+        const c = {};
+        state.net.forward(v, c);
+        const a = c.A[focus.layer][focus.unit];
+        vals[k] = a;
+        if (a < vmin) vmin = a; if (a > vmax) vmax = a;
+      } else {
+        const p = state.net.forward(v);
+        let best = 0;
+        for (let c = 1; c < K; c++) if (p[c] > p[best]) best = c;
+        cls[k] = best;
+        conf[k] = (p[best] - 1 / K) / (1 - 1 / K);
+      }
+    }
+  }
+
+  const negRGB = hexRGB('#1f4fa8'), posRGB = hexRGB('#d62f72');
+  const data = img.data;
+  for (let k = 0; k < RES * RES; k++) {
+    let rgb;
+    if (focus) {
+      const isProb = focus.layer === state.net.L; // softmax output neuron
+      if (isProb) {
+        const t = Math.max(0, Math.min(1, vals[k]));
+        rgb = mix(PAPER_RGB, hexRGB(classColor(focus.unit)), Math.pow(t, 0.85));
+      } else {
+        const m = Math.max(Math.abs(vmin), Math.abs(vmax)) || 1;
+        const t = vals[k] / m;
+        rgb = t >= 0 ? mix(PAPER_RGB, posRGB, Math.pow(t, 0.8)) : mix(PAPER_RGB, negRGB, Math.pow(-t, 0.8));
+      }
+    } else {
+      rgb = mix(PAPER_RGB, hexRGB(classColor(cls[k])), Math.pow(Math.max(0, conf[k]), 0.75) * 0.82);
+    }
+    const o = k * 4;
+    data[o] = rgb[0]; data[o + 1] = rgb[1]; data[o + 2] = rgb[2]; data[o + 3] = 255;
+  }
+  octx.putImageData(img, 0, 0);
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(pad.l, pad.t, pw, ph); ctx.clip();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(off, pad.l, pad.t, pw, ph);
+  ctx.restore();
+
+  /* --- axes --- */
+  ctx.strokeStyle = 'rgba(17,29,49,.10)';
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#8d99ab';
+  ctx.font = '9px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let i = 0; i <= 4; i++) {
+    const v = D.x0 + (D.x1 - D.x0) * i / 4, X = sx(v);
+    ctx.beginPath(); ctx.moveTo(X, pad.t); ctx.lineTo(X, pad.t + ph); ctx.stroke();
+    ctx.fillText(v.toFixed(Math.abs(D.x1 - D.x0) < 6 ? 2 : 1), X, pad.t + ph + 6);
+  }
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const v = D.y0 + (D.y1 - D.y0) * i / 4, Y = sy(v);
+    ctx.beginPath(); ctx.moveTo(pad.l, Y); ctx.lineTo(pad.l + pw, Y); ctx.stroke();
+    ctx.fillText(v.toFixed(Math.abs(D.y1 - D.y0) < 6 ? 2 : 1), pad.l - 6, Y);
+  }
+  ctx.strokeStyle = 'rgba(17,29,49,.35)';
+  ctx.strokeRect(pad.l + .5, pad.t + .5, pw - 1, ph - 1);
+
+  /* axis names */
+  ctx.fillStyle = '#5b6a80';
+  ctx.font = '10px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+  ctx.fillText(state.raw.names[state.viewX], pad.l + pw, h - 2);
+  ctx.save();
+  ctx.translate(9, pad.t);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText(state.raw.names[state.viewY], -ph, 0);
+  ctx.restore();
+
+  /* --- points --- */
+  const R = state.raw.X.length > 900 ? 2.1 : 3.1;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(pad.l, pad.t, pw, ph); ctx.clip();
+
+  for (const i of state.trainIdx) {
+    const row = state.raw.X[i];
+    ctx.beginPath();
+    ctx.arc(sx(row[state.viewX]), sy(row[state.viewY]), R, 0, 6.284);
+    ctx.fillStyle = classColor(state.raw.y[i]);
+    ctx.globalAlpha = .92; ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = .8; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke();
+  }
+  for (const i of state.testIdx) {
+    const row = state.raw.X[i];
+    const X = sx(row[state.viewX]), Y = sy(row[state.viewY]), s = R + 1.1;
+    ctx.beginPath();
+    ctx.rect(X - s, Y - s, s * 2, s * 2);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = classColor(state.raw.y[i]); ctx.stroke();
+    ctx.lineWidth = .7; ctx.strokeStyle = 'rgba(255,255,255,.7)';
+    ctx.strokeRect(X - s - .8, Y - s - .8, s * 2 + 1.6, s * 2 + 1.6);
+  }
+
+  if (state.probe) {
+    const X = sx(state.probe[0]), Y = sy(state.probe[1]);
+    ctx.strokeStyle = '#111d31'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(X - 11, Y); ctx.lineTo(X - 4, Y);
+    ctx.moveTo(X + 4, Y); ctx.lineTo(X + 11, Y);
+    ctx.moveTo(X, Y - 11); ctx.lineTo(X, Y - 4);
+    ctx.moveTo(X, Y + 4); ctx.lineTo(X, Y + 11);
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(X, Y, 6.5, 0, 6.284);
+    ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(X, Y, 8, 0, 6.284); ctx.stroke();
+  }
+  ctx.restore();
+
+  /* badge */
+  const badge = $('fieldBadge');
+  if (focus) {
+    const name = focus.layer === state.net.L
+      ? 'output \u2192 ' + state.raw.classes[focus.unit]
+      : 'layer ' + focus.layer + ' \u00b7 neuron ' + (focus.unit + 1);
+    badge.textContent = 'Showing ' + name;
+    badge.classList.add('focus');
+  } else {
+    badge.textContent = 'Decision boundary';
+    badge.classList.remove('focus');
+  }
+  cv._map = { sx, sy, D, pad, pw, ph };
+}
+
+/* ============================================================
+   NETWORK DIAGRAM  (the signature view)
+   ============================================================ */
+function drawDiagram() {
+  const cv = $('diagram');
+  const net = state.net;
+  const cols = net.sizes.length;
+  const maxUnits = Math.max(...net.sizes);
+  const H = Math.max(190, Math.min(340, maxUnits * 20 + 74));
+  const { ctx, w, h } = hidpi(cv, H);
+  ctx.clearRect(0, 0, w, h);
+
+  const padX = 56, padTop = 30, padBot = 22;
+  const colW = cols > 1 ? (w - padX * 2) / (cols - 1) : 0;
+  const usableH = h - padTop - padBot;
+
+  /* node positions */
+  const pos = [];
+  for (let l = 0; l < cols; l++) {
+    const n = net.sizes[l];
+    const gap = Math.min(24, usableH / Math.max(n, 1));
+    const total = gap * (n - 1);
+    const y0 = padTop + usableH / 2 - total / 2;
+    const arr = [];
+    for (let i = 0; i < n; i++) arr.push({ x: padX + l * colW, y: y0 + i * gap });
+    pos.push(arr);
+  }
+
+  /* reference activations: the probe point, else the data centroid */
+  let ref = new Float64Array(state.raw.X[0].length);
+  if (state.probe) ref = featureVector(state.probe[0], state.probe[1]);
+  const cache = {};
+  net.forward(ref, cache);
+
+  /* edges */
+  for (let l = 0; l < net.L; l++) {
+    const nin = net.sizes[l], nout = net.sizes[l + 1], W = net.W[l];
+    let m = 0;
+    for (let i = 0; i < W.length; i++) { const a = Math.abs(W[i]); if (a > m) m = a; }
+    m = m || 1;
+    for (let i = 0; i < nout; i++) {
+      for (let j = 0; j < nin; j++) {
+        const wv = W[i * nin + j];
+        const t = Math.abs(wv) / m;
+        if (t < 0.035) continue;
+        const dim = state.focus && !(state.focus.layer === l + 1 && state.focus.unit === i);
+        ctx.beginPath();
+        ctx.moveTo(pos[l][j].x + 6, pos[l][j].y);
+        ctx.lineTo(pos[l + 1][i].x - 6, pos[l + 1][i].y);
+        ctx.lineWidth = 0.35 + t * 2.3;
+        ctx.strokeStyle = wv >= 0 ? '#d62f72' : '#1f4fa8';
+        ctx.globalAlpha = (0.05 + t * 0.62) * (dim ? 0.22 : 1);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  /* nodes */
+  const hit = [];
+  for (let l = 0; l < cols; l++) {
+    for (let i = 0; i < net.sizes[l]; i++) {
+      const p = pos[l][i];
+      let a = cache.A[l][i];
+      let fill;
+      if (l === 0) {
+        fill = '#ffffff';
+      } else if (l === cols - 1) {
+        fill = 'rgb(' + mix(PAPER_RGB, hexRGB(classColor(i)), Math.max(0, Math.min(1, a))).map(Math.round).join(',') + ')';
+      } else {
+        const t = Math.max(-1, Math.min(1, a / 2));
+        fill = 'rgb(' + (t >= 0 ? mix(PAPER_RGB, hexRGB('#d62f72'), t) : mix(PAPER_RGB, hexRGB('#1f4fa8'), -t)).map(Math.round).join(',') + ')';
+      }
+      const focused = state.focus && state.focus.layer === l && state.focus.unit === i;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 6.5, 0, 6.284);
+      ctx.fillStyle = fill; ctx.fill();
+      ctx.lineWidth = focused ? 2.2 : 1;
+      ctx.strokeStyle = focused ? '#111d31' : 'rgba(17,29,49,.42)';
+      ctx.stroke();
+      if (l > 0) hit.push({ x: p.x, y: p.y, layer: l, unit: i });
+    }
+  }
+
+  /* column labels */
+  ctx.font = '9px "IBM Plex Mono", monospace';
+  ctx.fillStyle = '#8d99ab';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let l = 0; l < cols; l++) {
+    const label = l === 0 ? 'INPUT \u00b7 ' + net.sizes[0]
+      : l === cols - 1 ? 'OUTPUT \u00b7 ' + net.sizes[l]
+        : 'H' + l + ' \u00b7 ' + net.sizes[l] + ' \u00b7 ' + ACT[net.acts[l - 1]].label.toUpperCase();
+    ctx.fillText(label, pos[l][0].x, 8);
+  }
+  /* output class names */
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#5b6a80';
+  if (net.sizes[cols - 1] <= 8) {
+    for (let i = 0; i < net.sizes[cols - 1]; i++) {
+      const p = pos[cols - 1][i];
+      const nm = state.raw.classes[i];
+      ctx.fillText(nm.length > 11 ? nm.slice(0, 10) + '\u2026' : nm, p.x + 11, p.y);
+    }
+  }
+  ctx.textAlign = 'right';
+  if (net.sizes[0] <= 8) {
+    for (let i = 0; i < net.sizes[0]; i++) {
+      const p = pos[0][i];
+      const nm = state.raw.names[i] || ('f' + i);
+      ctx.fillText(nm.length > 11 ? nm.slice(0, 10) + '\u2026' : nm, p.x - 11, p.y);
+    }
+  }
+
+  cv._hit = hit;
+}
+
+/* ============================================================
+   CHARTS
+   ============================================================ */
+function drawSeries(cv, series, opts) {
+  const { ctx, w, h } = hidpi(cv, opts.height);
+  ctx.clearRect(0, 0, w, h);
+  const pad = { l: 36, r: 8, t: 16, b: 18 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const H = state.history;
+  if (H.length < 2) {
+    ctx.fillStyle = '#8d99ab';
+    ctx.font = '10px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('train to plot', w / 2, h / 2);
+    return;
+  }
+  let lo = opts.min !== undefined ? opts.min : Infinity;
+  let hi = opts.max !== undefined ? opts.max : -Infinity;
+  if (opts.max === undefined) for (const s of series) for (const p of H) { const v = p[s.key]; if (isFinite(v) && v > hi) hi = v; }
+  if (opts.min === undefined) for (const s of series) for (const p of H) { const v = p[s.key]; if (isFinite(v) && v < lo) lo = v; }
+  if (!isFinite(lo)) lo = 0; if (!isFinite(hi)) hi = 1;
+  if (hi - lo < 1e-6) { hi = lo + 1e-6; }
+  if (opts.min === undefined || opts.max === undefined) {
+    const padY = (hi - lo) * 0.08;
+    hi += padY;
+    lo = opts.floor !== undefined ? Math.max(opts.floor, lo - padY) : lo - padY;
+  }
+
+  const e0 = H[0].e, e1 = Math.max(H[H.length - 1].e, e0 + 1);
+  const X = e => pad.l + (e - e0) / (e1 - e0) * pw;
+  const Y = v => pad.t + (1 - (v - lo) / (hi - lo)) * ph;
+
+  ctx.strokeStyle = 'rgba(17,29,49,.09)'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#8d99ab'; ctx.font = '9px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let i = 0; i <= 3; i++) {
+    const v = lo + (hi - lo) * i / 3, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+    ctx.fillText(opts.fmtY(v), pad.l - 5, y);
+  }
+
+  for (const s of series) {
+    ctx.beginPath();
+    let started = false;
+    for (const p of H) {
+      const v = p[s.key];
+      if (!isFinite(v)) continue;
+      const x = X(p.e), y = Y(v);
+      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = s.dash ? 1.2 : 1.8;
+    ctx.setLineDash(s.dash ? [3, 3] : []);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.fillStyle = '#8d99ab'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText('epoch ' + e1, pad.l, h - 12);
+}
+
+/* ============================================================
+   METRICS / TABLES
+   ============================================================ */
+function renderMetrics() {
+  const m = state.lastMetrics;
+  if (!m) return;
+  $('roEpoch').textContent = state.epoch;
+  $('roTrL').textContent = fmt(m.tr.loss, 3);
+  $('roTeL').textContent = fmt(m.te.loss, 3);
+  $('roTeA').textContent = pct(m.te.acc);
+
+  const gap = m.tr.acc - m.te.acc;
+  $('mgrid').innerHTML =
+    cell('Train accuracy', pct(m.tr.acc)) +
+    cell('Test accuracy', pct(m.te.acc)) +
+    cell('Train loss', fmt(m.tr.loss, 4)) +
+    cell('Test loss', fmt(m.te.loss, 4)) +
+    cell('Overfit gap', (gap >= 0 ? '+' : '') + (gap * 100).toFixed(1) + 'pt', gap > 0.08 ? 'var(--c5)' : '') +
+    cell('Parameters', countParams().toLocaleString());
+
+  /* confusion matrix on the test split */
+  const K = state.raw.classes.length;
+  const cm = m.te.cm;
+  let peak = 1;
+  for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) peak = Math.max(peak, cm[i][j]);
+  let t = '<table class="cm"><tr><th></th>';
+  for (let j = 0; j < K; j++) t += '<th title="' + esc(state.raw.classes[j]) + '">' + esc(short(state.raw.classes[j])) + '</th>';
+  t += '</tr>';
+  for (let i = 0; i < K; i++) {
+    t += '<tr><th class="rowh" title="' + esc(state.raw.classes[i]) + '">' + esc(short(state.raw.classes[i])) + '</th>';
+    for (let j = 0; j < K; j++) {
+      const v = cm[i][j];
+      const a = v / peak;
+      const bg = i === j ? 'rgba(14,138,106,' + (a * .55).toFixed(3) + ')' : 'rgba(168,60,38,' + (a * .5).toFixed(3) + ')';
+      t += '<td class="' + (i === j ? 'diag' : '') + '" style="background:' + bg + '">' + v + '</td>';
+    }
+    t += '</tr>';
+  }
+  t += '</table>';
+  $('confusion').innerHTML = t;
+
+  /* per-class precision / recall */
+  let pr = '<table class="pr"><tr><th>Class</th><th>Prec</th><th>Recall</th><th>F1</th></tr>';
+  for (let i = 0; i < K; i++) {
+    let tp = cm[i][i], fp = 0, fn = 0;
+    for (let j = 0; j < K; j++) { if (j !== i) { fp += cm[j][i]; fn += cm[i][j]; } }
+    const p = tp + fp ? tp / (tp + fp) : 0;
+    const r = tp + fn ? tp / (tp + fn) : 0;
+    const f = p + r ? 2 * p * r / (p + r) : 0;
+    pr += '<tr><td><span class="sw" style="background:' + classColor(i) + '"></span>' + esc(short(state.raw.classes[i], 12)) + '</td>'
+      + '<td>' + p.toFixed(2) + '</td><td>' + r.toFixed(2) + '</td><td>' + f.toFixed(2) + '</td></tr>';
+  }
+  pr += '</table>';
+  $('prtable').innerHTML = pr;
+}
+function cell(label, val, color) {
+  return '<div><span>' + label + '</span><b' + (color ? ' style="color:' + color + '"' : '') + '>' + val + '</b></div>';
+}
+function countParams() {
+  let n = 0;
+  for (let l = 0; l < state.net.L; l++) n += state.net.W[l].length + state.net.b[l].length;
+  return n;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const short = (s, n = 9) => (String(s).length > n ? String(s).slice(0, n - 1) + '\u2026' : String(s));
+
+/* probe readout */
+function renderProbe() {
+  const box = $('probeBody');
+  if (!state.probe) {
+    box.innerHTML = '<p class="empty">Click the plot to test a point.</p>';
+    return;
+  }
+  const v = featureVector(state.probe[0], state.probe[1]);
+  const p = state.net.forward(v);
+  let best = 0;
+  for (let i = 1; i < p.length; i++) if (p[i] > p[best]) best = i;
+  let html = '<div style="font-family:var(--mono);font-size:11px;">'
+    + esc(state.raw.names[state.viewX]) + ' = ' + state.probe[0].toFixed(2)
+    + '   ' + esc(state.raw.names[state.viewY]) + ' = ' + state.probe[1].toFixed(2)
+    + '  \u2192 <b style="color:' + classColor(best) + '">' + esc(state.raw.classes[best]) + '</b></div>';
+  html += '<div class="pbars">';
+  for (let i = 0; i < p.length; i++) {
+    html += '<div class="pbar"><span>' + esc(short(state.raw.classes[i], 11)) + '</span>'
+      + '<div class="track"><div class="fill" style="width:' + (p[i] * 100).toFixed(1) + '%;background:' + classColor(i) + '"></div></div>'
+      + '<span class="v">' + (p[i] * 100).toFixed(1) + '%</span></div>';
+  }
+  html += '</div>';
+  box.innerHTML = html;
+}
+
+/* ============================================================
+   RENDER ALL
+   ============================================================ */
+function renderAll() {
+  if (!state.net) return;
+  drawField();
+  drawDiagram();
+  drawSeries($('lossChart'), [
+    { key: 'trL', color: '#111d31' },
+    { key: 'teL', color: '#b8790a', dash: true },
+  ], { height: 108, fmtY: v => v.toFixed(2), floor: 0 });
+  drawSeries($('accChart'), [
+    { key: 'trA', color: '#111d31' },
+    { key: 'teA', color: '#b8790a', dash: true },
+  ], { height: 108, fmtY: v => (v * 100).toFixed(0) + '%', min: 0, max: 1 });
+  renderMetrics();
+  renderProbe();
+  renderLegend();
+}
+
+function renderLegend() {
+  let h = '';
+  state.raw.classes.forEach((c, i) => {
+    h += '<span class="key"><span class="sw" style="background:' + classColor(i) + '"></span>' + esc(short(c, 14)) + '</span>';
+  });
+  h += '<span class="key" style="margin-left:auto"><span class="sw"></span>train</span>'
+    + '<span class="key"><span class="sw hollow"></span>held-out test</span>';
+  $('legend').innerHTML = h;
+}
+
+/* ============================================================
+   CONTROLS
+   ============================================================ */
+function bindRange(id, get, set, format) {
+  const el = $(id), out = $(id + 'Val');
+  el.value = get();
+  out.textContent = format(get());
+  el.addEventListener('input', () => {
+    set(parseFloat(el.value));
+    out.textContent = format(get());
+  });
+}
+
+function renderLayerEditor() {
+  const box = $('layerList');
+  box.innerHTML = '';
+  state.layers.forEach((L, i) => {
+    const row = document.createElement('div');
+    row.className = 'layer';
+    row.innerHTML =
+      '<span class="ix">H' + (i + 1) + '</span>' +
+      '<select data-act="' + i + '">' + Object.keys(ACT).map(k =>
+        '<option value="' + k + '"' + (k === L.act ? ' selected' : '') + '>' + ACT[k].label + '</option>').join('') + '</select>' +
+      '<span class="units"><input type="number" min="1" max="24" step="1" value="' + L.units + '" data-units="' + i + '"></span>' +
+      '<button class="rm" data-rm="' + i + '" title="Remove layer" aria-label="Remove layer ' + (i + 1) + '">\u00d7</button>';
+    box.appendChild(row);
+  });
+  box.querySelectorAll('[data-act]').forEach(s => s.addEventListener('change', () => {
+    state.layers[+s.dataset.act].act = s.value; archChanged();
+  }));
+  box.querySelectorAll('[data-units]').forEach(s => s.addEventListener('change', () => {
+    const v = Math.max(1, Math.min(24, Math.round(+s.value) || 1));
+    s.value = v; state.layers[+s.dataset.units].units = v; archChanged();
+  }));
+  box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => {
+    if (state.layers.length <= 1) return;
+    state.layers.splice(+b.dataset.rm, 1); renderLayerEditor(); archChanged();
+  }));
+  $('addLayer').disabled = state.layers.length >= 8;
+}
+
+function archChanged() {
+  setRunning(false);
+  if (state.mode === 'advanced') {
+    state.simple.depth = state.layers.length;
+    state.simple.width = state.layers[0].units;
+    state.simple.act = state.layers[0].act;
+    syncSimpleInputs();
+  } else {
+    state.layers = currentLayers();
+    renderLayerEditor();
+  }
+  $('archNote').textContent = state.raw
+    ? state.raw.X[0].length + ' \u2192 ' + currentLayers().map(l => l.units).join(' \u2192 ') + ' \u2192 ' + state.raw.classes.length
+    : '';
+  rebuild(true);
+}
+function syncSimpleInputs() {
+  $('depth').value = state.simple.depth; $('depthVal').textContent = state.simple.depth;
+  $('width').value = state.simple.width; $('widthVal').textContent = state.simple.width;
+  $('actSel').value = state.simple.act;
+}
+
+function setMode(m) {
+  state.mode = m;
+  $('modeSimple').setAttribute('aria-pressed', m === 'simple');
+  $('modeAdv').setAttribute('aria-pressed', m === 'advanced');
+  $('simpleBox').classList.toggle('hide', m !== 'simple');
+  $('advBox').classList.toggle('hide', m !== 'advanced');
+  if (m === 'advanced') { state.layers = currentLayers(); renderLayerEditor(); }
+  else { syncSimpleInputs(); }
+  archChanged();
+}
+
+function setSource(s) {
+  state.source = s;
+  $('srcBuiltin').setAttribute('aria-pressed', s === 'builtin');
+  $('srcCSV').setAttribute('aria-pressed', s === 'csv');
+  $('builtinBox').classList.toggle('hide', s !== 'builtin');
+  $('csvBox').classList.toggle('hide', s !== 'csv');
+  setRunning(false);
+  if (s === 'builtin') { rebuild(false); }
+  else if (state.csv) { rebuild(false); }
+}
+
+/* view-plane selects (only relevant with >2 features) */
+function renderViewSelects() {
+  const names = state.raw.names;
+  const box = $('viewBox');
+  box.classList.toggle('hide', names.length <= 2);
+  if (names.length <= 2) return;
+  const opts = i => names.map((n, k) => '<option value="' + k + '"' + (k === i ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+  $('viewX').innerHTML = opts(state.viewX);
+  $('viewY').innerHTML = opts(state.viewY);
+}
+
+/* ---------- CSV panel ---------- */
+function loadCSVText(text, name) {
+  const rows = parseCSV(text);
+  if (rows.length < 3) { csvError('That file has fewer than two data rows.'); return; }
+  const header = rows[0].map((h, i) => (h.trim() || 'col' + (i + 1)));
+  const body = rows.slice(1).filter(r => r.length === header.length);
+  if (!body.length) { csvError('No rows matched the header width. Check for stray commas.'); return; }
+
+  const numeric = header.map((_, j) => {
+    let ok = 0, tot = 0;
+    for (let i = 0; i < Math.min(body.length, 200); i++) {
+      const v = body[i][j];
+      if (v === undefined || v.trim() === '') continue;
+      tot++; if (isFinite(parseFloat(v))) ok++;
+    }
+    return tot > 0 && ok / tot > 0.9;
+  });
+  const uniq = header.map((_, j) => new Set(body.map(r => (r[j] || '').trim())).size);
+
+  // sensible defaults: last column with few uniques is the target; numeric rest are features
+  let target = header.length - 1;
+  for (let j = header.length - 1; j >= 0; j--) { if (uniq[j] >= 2 && uniq[j] <= MAX_CLASSES) { target = j; break; } }
+  const feats = header.map((_, j) => j).filter(j => j !== target && numeric[j]).slice(0, 12);
+
+  state.csv = { header, rows: body, numeric, uniq, targetCol: target, featureCols: feats, name };
+  csvError('');
+  renderCSVPanel();
+  state.viewX = 0; state.viewY = Math.min(1, feats.length - 1);
+  rebuild(false);
+  renderViewSelects();
+}
+
+function renderCSVPanel() {
+  const c = state.csv;
+  $('csvMeta').textContent = c.name + ' \u00b7 ' + c.rows.length.toLocaleString() + ' rows \u00b7 ' + c.header.length + ' columns';
+  $('csvMeta').classList.remove('hide');
+  $('csvConfig').classList.remove('hide');
+
+  $('targetSel').innerHTML = c.header.map((h, j) =>
+    '<option value="' + j + '"' + (j === c.targetCol ? ' selected' : '') + '>' + esc(h) + ' (' + c.uniq[j] + ' values)</option>').join('');
+
+  $('featureList').innerHTML = c.header.map((h, j) => {
+    if (j === c.targetCol) return '';
+    const dis = !c.numeric[j];
+    return '<label class="colrow' + (dis ? ' dis' : '') + '">'
+      + '<input type="checkbox" data-f="' + j + '"' + (c.featureCols.includes(j) ? ' checked' : '') + (dis ? ' disabled' : '') + '>'
+      + esc(h) + '<span class="tag">' + (dis ? 'text' : 'number') + '</span></label>';
+  }).join('');
+
+  $('featureList').querySelectorAll('[data-f]').forEach(cb => cb.addEventListener('change', () => {
+    const j = +cb.dataset.f;
+    if (cb.checked) { if (!c.featureCols.includes(j)) c.featureCols.push(j); }
+    else c.featureCols = c.featureCols.filter(x => x !== j);
+    c.featureCols.sort((a, b) => a - b);
+    if (c.featureCols.length < 1) { csvError('Pick at least one feature column.'); return; }
+    state.viewX = 0; state.viewY = Math.min(1, c.featureCols.length - 1);
+    setRunning(false); rebuild(false); renderViewSelects();
+  }));
+  $('targetSel').onchange = () => {
+    c.targetCol = +$('targetSel').value;
+    c.featureCols = c.featureCols.filter(j => j !== c.targetCol);
+    if (!c.featureCols.length) c.featureCols = c.header.map((_, j) => j).filter(j => j !== c.targetCol && c.numeric[j]).slice(0, 12);
+    renderCSVPanel(); setRunning(false); rebuild(false); renderViewSelects();
+  };
+}
+
+/* ============================================================
+   WIRE UP
+   ============================================================ */
+function init() {
+  /* dataset select */
+  $('dsSelect').innerHTML = Object.keys(DATASETS).map(k =>
+    '<option value="' + k + '">' + DATASETS[k].label + '</option>').join('');
+  $('dsSelect').value = state.dataset;
+  $('dsSelect').addEventListener('change', () => { state.dataset = $('dsSelect').value; setRunning(false); rebuild(false); renderViewSelects(); });
+
+  bindRange('samples', () => state.samples, v => { state.samples = v; setRunning(false); rebuild(false); }, v => v);
+  bindRange('noise', () => state.noise, v => { state.noise = v; setRunning(false); rebuild(false); }, v => v.toFixed(2));
+  bindRange('split', () => state.split, v => { state.split = v; setRunning(false); rebuild(true); },
+    v => Math.round(v * 100) + ' / ' + Math.round((1 - v) * 100));
+
+  bindRange('depth', () => state.simple.depth, v => { state.simple.depth = v; archChanged(); }, v => v + (v === 1 ? ' layer' : ' layers'));
+  bindRange('width', () => state.simple.width, v => { state.simple.width = v; archChanged(); }, v => v + ' / layer');
+  $('actSel').innerHTML = Object.keys(ACT).map(k => '<option value="' + k + '">' + ACT[k].label + '</option>').join('');
+  $('actSel').value = state.simple.act;
+  $('actSel').addEventListener('change', () => { state.simple.act = $('actSel').value; archChanged(); });
+
+  $('addLayer').addEventListener('click', () => {
+    if (state.layers.length >= 8) return;
+    const last = state.layers[state.layers.length - 1];
+    state.layers.push({ units: last.units, act: last.act });
+    renderLayerEditor(); archChanged();
+  });
+
+  bindRange('lr', () => Math.log10(state.opts.lr), v => { state.opts.lr = Math.pow(10, v); }, v => Math.pow(10, v).toPrecision(2));
+  bindRange('batch', () => Math.log2(state.opts.batchSize), v => { state.opts.batchSize = Math.round(Math.pow(2, v)); }, v => Math.round(Math.pow(2, v)));
+  bindRange('l2', () => state.opts.l2, v => { state.opts.l2 = v; }, v => v.toFixed(3));
+  bindRange('speed', () => state.speed, v => { state.speed = v; }, v => v + '\u00d7');
+
+  $('optSel').addEventListener('change', () => {
+    state.opts.opt = $('optSel').value;
+    state.net.resetOptimizer();
+    const lrDefault = { sgd: 0.5, momentum: 0.1, adam: 0.02 }[state.opts.opt];
+    state.opts.lr = lrDefault;
+    $('lr').value = Math.log10(lrDefault);
+    $('lrVal').textContent = lrDefault.toPrecision(2);
+  });
+
+  $('seed').addEventListener('change', () => {
+    state.seed = Math.max(1, Math.round(+$('seed').value) || 1);
+    $('seed').value = state.seed;
+    setRunning(false); rebuild(false);
+  });
+  $('reseed').addEventListener('click', () => {
+    state.seed = 1 + Math.floor(Math.random() * 99999);
+    $('seed').value = state.seed;
+    setRunning(false); rebuild(false);
+  });
+
+  $('modeSimple').addEventListener('click', () => setMode('simple'));
+  $('modeAdv').addEventListener('click', () => setMode('advanced'));
+  $('srcBuiltin').addEventListener('click', () => setSource('builtin'));
+  $('srcCSV').addEventListener('click', () => setSource('csv'));
+
+  $('viewX').addEventListener('change', () => { state.viewX = +$('viewX').value; state.probe = null; renderAll(); });
+  $('viewY').addEventListener('change', () => { state.viewY = +$('viewY').value; state.probe = null; renderAll(); });
+
+  /* transport */
+  $('btnTrain').addEventListener('click', () => setRunning(!state.running));
+  $('btnStep').addEventListener('click', () => { setRunning(false); stepOnce(); });
+  $('btnReset').addEventListener('click', () => { setRunning(false); rebuild(true); });
+
+  /* CSV input */
+  const drop = $('dropZone'), file = $('csvFile');
+  drop.addEventListener('click', () => file.click());
+  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } });
+  file.addEventListener('change', () => { if (file.files[0]) readFile(file.files[0]); });
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+  function readFile(f) {
+    const r = new FileReader();
+    r.onload = () => loadCSVText(r.result, f.name);
+    r.onerror = () => csvError('That file could not be read.');
+    r.readAsText(f);
+  }
+
+  /* field interaction */
+  const fc = $('field');
+  fc.addEventListener('click', e => {
+    const m = fc._map; if (!m) return;
+    const r = fc.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    if (px < m.pad.l || px > m.pad.l + m.pw || py < m.pad.t || py > m.pad.t + m.ph) { state.probe = null; renderAll(); return; }
+    const x = m.D.x0 + (px - m.pad.l) / m.pw * (m.D.x1 - m.D.x0);
+    const y = m.D.y1 - (py - m.pad.t) / m.ph * (m.D.y1 - m.D.y0);
+    state.probe = [x, y];
+    renderAll();
+  });
+
+  /* diagram interaction */
+  const dc = $('diagram');
+  function nodeAt(e) {
+    const hit = dc._hit || [];
+    const r = dc.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    for (const n of hit) if ((n.x - px) ** 2 + (n.y - py) ** 2 < 100) return n;
+    return null;
+  }
+  dc.addEventListener('mousemove', e => {
+    const n = nodeAt(e);
+    dc.style.cursor = n ? 'pointer' : 'default';
+    if (state.pinned) return;
+    const same = state.focus && n && state.focus.layer === n.layer && state.focus.unit === n.unit;
+    if ((!n && state.focus) || (n && !same)) {
+      state.focus = n ? { layer: n.layer, unit: n.unit } : null;
+      drawField(); drawDiagram();
+    }
+  });
+  dc.addEventListener('mouseleave', () => {
+    if (state.pinned) return;
+    if (state.focus) { state.focus = null; drawField(); drawDiagram(); }
+  });
+  dc.addEventListener('click', e => {
+    const n = nodeAt(e);
+    if (!n) { state.pinned = false; state.focus = null; }
+    else if (state.pinned && state.focus && state.focus.layer === n.layer && state.focus.unit === n.unit) { state.pinned = false; state.focus = null; }
+    else { state.pinned = true; state.focus = { layer: n.layer, unit: n.unit }; }
+    drawField(); drawDiagram();
+  });
+
+  /* save / load */
+  $('btnSave').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({
+      net: state.net.toJSON(), scaler: state.scaler,
+      classes: state.raw.classes, names: state.raw.names, epoch: state.epoch,
+    }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'neural-bench-' + state.dataset + '-e' + state.epoch + '.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  $('btnLoad').addEventListener('click', () => $('weightFile').click());
+  $('weightFile').addEventListener('change', () => {
+    const f = $('weightFile').files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const o = JSON.parse(r.result);
+        const net = Net.fromJSON(o.net);
+        if (net.inDim !== state.raw.X[0].length || net.outDim !== state.raw.classes.length) {
+          alert('Those weights expect ' + net.inDim + ' inputs and ' + net.outDim + ' classes. The current data has ' +
+            state.raw.X[0].length + ' and ' + state.raw.classes.length + '. Load matching data first.');
+          return;
+        }
+        setRunning(false);
+        state.net = net;
+        state.layers = net.hidden.map(h => ({ units: h.units, act: h.act }));
+        state.mode = 'advanced'; setMode('advanced');
+        state.epoch = o.epoch || 0;
+        state.history = [];
+        evaluate(); renderAll();
+      } catch (err) { alert('That file is not a Neural Bench weight export.'); }
+      $('weightFile').value = '';
+    };
+    r.readAsText(f);
+  });
+
+  /* keyboard */
+  window.addEventListener('keydown', e => {
+    if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.code === 'Space') { e.preventDefault(); setRunning(!state.running); }
+    else if (e.key === 's') { setRunning(false); stepOnce(); }
+    else if (e.key === 'r') { setRunning(false); rebuild(true); }
+  });
+
+  let rt;
+  window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(renderAll, 120); });
+
+  /* go */
+  $('seed').value = state.seed;
+  $('optSel').value = state.opts.opt;
+  renderLayerEditor();
+  rebuild(false);
+  renderViewSelects();
+  archChanged();
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
